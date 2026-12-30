@@ -1,0 +1,186 @@
+---
+title: "Venkatachalam_Sanath_analysis.Rmd"
+output: html_notebook
+---
+
+#Install the necessary packages needed to perform the regression between videogame sales in different regions around the world.
+
+```{r}
+install.packages("dplyr")    
+install.packages("tidyr")    
+install.packages("stringr")  
+install.packages("readr")    
+install.packages("caret")
+install.packages("ggplot2")
+
+library(ggplot2)
+library(tidyverse)
+library(caTools)
+library(caret)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(readr)
+library(lubridate)
+
+data <- read.csv("vgdata.csv")
+
+```
+
+#Preliminary examination of the data. This is just so that we can see what values are in the data and what datatype they are. This makes it easier to analyze our independent and dependent variables.
+
+```{r}
+head(data)
+str(data)
+summary(data)
+dim(data)
+```
+
+#check for NA/missing value and cleanup the data by eliminating uneccesary rows. This is to prevent confusion and make the dataset smaller and easier to read.
+
+```{r}
+sum(is.na(data))
+data$Rank <- NULL
+data$Name <- NULL
+data$Platform <- NULL
+data$Year <- NULL
+data$Publisher <-NULL
+data$Genre<-as.factor(data$Genre)
+```
+
+#View the clean fresh data.
+
+```{r}
+head(data)
+```
+
+#Preliminary examination of our two variables. Our independent variable will be North American sales while our dependent variable will be Global Sales.
+
+```{r}
+summary(data$NA_Sales)
+summary(data$Global_Sales)
+```
+
+#Split the data in a 70/30 ratio. The train data will be used in our regression while our test data will be used for the predictions.
+
+```{r}
+
+
+set.seed(123)
+
+
+data_split <-sample.split(data$Global_Sales, SplitRatio = 0.7)
+train<- subset (data, data_split == TRUE)
+test<- subset(data,data_split == FALSE)
+
+print(train)
+print(test)
+
+```
+
+#Creat Separate data sets to conduct Exploratory Data Analysis. low_sales signifies global sales that are lower than 5 million. high_sales signify global sales that are higher than 7 million.
+
+```{r}
+
+low_sales <- data %>%
+  filter(Global_Sales  <5)
+
+high_sales <- data%>%
+  filter(Global_Sales > 7)
+
+```
+
+#Exploratory Data Analysis: Plotting histograms of high_sales and low_sales to identify patterns between region and number of sales.
+
+```{r}
+ggplot(data = high_sales) + 
+  geom_histogram(mapping = aes(x = Global_Sales), bins = 15,color ="black",fill="red") +  
+  labs(title = "Distribution of sales(high selling games)", x = "sales", y = "Count")
+
+
+
+ggplot(data = low_sales) + 
+  geom_histogram(mapping = aes(x = Global_Sales), bins = 15,color ="black",fill="blue") +  
+  labs(title = "Distribution of sales(low selling games)", x = "sales", y = "Count")
+```
+
+#Correlation Matrix to identify the different relationships between the variables. A number close to 1 signifigies a high correlation meaning its great for regression.
+
+```{r}
+correlation_matrix <- cor(data %>% select_if(is.numeric))
+print(correlation_matrix)
+```
+
+#Create the regression model using the variables with the highest correlation(in this case its the Global_Sales variable and NA_Sales variable). We will be using the train data.
+
+```{r}
+regres <-lm(Global_Sales ~ NA_Sales,data=train)
+summary(regres)
+```
+
+#Using the testing data, we will train the model into giving us predictions on future sales.
+
+```{r}
+predictions = predict(regres,data = test)
+print(predictions)
+```
+
+#This is the graph along with the regression line. I have limited the x and y dimensions for simplicity and cleanliness. I included 2 other graphs in order to
+
+```{r}
+linear_NA <- ggplot(data, aes(x =NA_Sales, y = Global_Sales,color =Genre)) + 
+  geom_point() + 
+  geom_smooth(method = "lm",lwd = 1.7,col ="red") + 
+  ggtitle("N America vs The World(videogame sales)") + 
+  xlab("North America sales") + 
+  ylab("World sales") + 
+  xlim(0,20)+
+  ylim(4,40)+
+  theme_bw() 
+print(linear_NA)
+
+
+linear_NAEU <- ggplot(data, aes(x =NA_Sales + EU_Sales, y = Global_Sales,color =Genre)) + 
+  geom_point() + 
+  geom_smooth(method = "lm",lwd = 1.7,col = "blue") + 
+  ggtitle("N America and Europe vs The World(videogame sales)") + 
+  xlab("North America and Europe Sales") + 
+  ylab("World Sales") + 
+  xlim(0,20)+
+  ylim(4,40)+
+  theme_bw() 
+print(linear_NAEU)
+
+
+linear_NAEUJP <- ggplot(data, aes(x =NA_Sales + EU_Sales + JP_Sales, y = Global_Sales,color =Genre)) + 
+  geom_point() + 
+  geom_smooth(method ="lm",lwd = 1.7,col = "purple")+ 
+  ggtitle("N America,Europe and Japan vs The World(videogame sales)") + 
+  xlab("North America, Europe and Japan sales") + 
+  ylab("World sales") + 
+  xlim(0,20)+
+  ylim(4,40)+
+  theme_bw()
+print(linear_NAEUJP)
+
+```
+
+#Model Tuning and understanding the variables : the MSE, MAE and R squared valeus tell us how the model fits within the variables. Fixed model provides the summary of the new and refined model.
+
+```{r}
+mse <- mean((test$Global_Sales - predictions)^2)
+rsqr = summary(regres)$r.squared
+mae = mean(abs(test$Global_Sales - predictions))
+
+
+model_tune <- trainControl(method ="cv", number = 15)
+
+fixed_model <- train(Global_Sales ~ NA_Sales, data = train, method ="lm", trControl = model_tune)
+
+
+cat("MAE:" , mae,"\n")
+cat("MSE:", mse,"\n")
+cat("R squared:", rsqr,"\n")
+
+fixed_model
+```
